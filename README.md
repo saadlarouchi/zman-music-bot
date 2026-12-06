@@ -26,11 +26,13 @@ A modular Discord music control bot built with `discord.js` and `@discordjs/voic
    npm start
    ```
 
-## Cloud Hosting (Render / Railway / GitHub)
+## Cloud & VPS Hosting
 
-- Never commit `.env` (already listed in `.gitignore`).
-- Push the repository to GitHub and deploy to Render or Railway using:
-  - **Build Command:** `npm install`
-  - **Start Command:** `npm start`
-- Set `DISCORD_TOKEN` and `COMMAND_CHANNEL_ID` in your hosting provider's Environment Variables dashboard.
-- If deploying to a platform that requires an HTTP port (such as a Render Web Service), the bot automatically exposes a lightweight health-check endpoint whenever `PORT` is set.
+- Never commit `.env` (already listed in `.gitignore` and `.dockerignore`).
+- **Docker / Container Hosts (Render, Hugging Face Spaces Docker, etc.):** Use the included `Dockerfile` and set `DISCORD_TOKEN`, `COMMAND_CHANNEL_ID`, and (when required by the host) `PORT` in environment variables/secrets.
+- **Linux VPS with PM2:** Use `ecosystem.config.cjs`:
+  ```bash
+  pm2 start ecosystem.config.cjs
+  pm2 save
+  pm2 startup
+  ```
