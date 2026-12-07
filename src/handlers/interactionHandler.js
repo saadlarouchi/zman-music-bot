@@ -1,34 +1,81 @@
 const { MessageFlags } = require('discord.js');
-const { CUSTOM_IDS, buildPlayModal } = require('../ui/controls');
+const {
+  COMMAND_NAMES,
+  CUSTOM_IDS,
+  buildControlPanelPayload,
+  buildPlayModal,
+} = require('../ui/controls');
 const { playTrack, skipTrack, stopPlayback } = require('../music/player');
 
 /**
- * Sends an ephemeral reply (visible only to the user who triggered the interaction).
+ * Sends or edits an ephemeral reply (visible only to the triggering user).
  *
  * @param {import('discord.js').RepliableInteraction} interaction
  * @param {string} content
  */
 async function replyEphemeral(interaction, content) {
-  const payload = {
-    content,
-    flags: MessageFlags.Ephemeral,
-  };
-
-  if (interaction.replied || interaction.deferred) {
-    await interaction.followUp(payload);
+  if (interaction.deferred) {
+    await interaction.editReply({ content });
     return;
   }
 
-  await interaction.reply(payload);
+  if (interaction.replied) {
+    await interaction.followUp({
+      content,
+      flags: MessageFlags.Ephemeral,
+    });
+    return;
+  }
+
+  await interaction.reply({
+    content,
+    flags: MessageFlags.Ephemeral,
+  });
 }
 
 /**
- * Routes button clicks and modal submissions for the music control panel.
+ * Resolves the GuildMember for the current interaction cleanly.
+ *
+ * @param {import('discord.js').Interaction} interaction
+ * @returns {Promise<import('discord.js').GuildMember | null>}
+ */
+async function resolveMember(interaction) {
+  if (!interaction.guild) return null;
+  if (interaction.member && 'voice' in interaction.member) {
+    return interaction.member;
+  }
+  try {
+    return await interaction.guild.members.fetch(interaction.user.id);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Routes slash commands, button clicks, and modal submissions.
  *
  * @param {import('discord.js').Interaction} interaction
  */
 async function handleInteraction(interaction) {
   try {
+    if (interaction.isChatInputCommand()) {
+      if (
+        interaction.commandName === COMMAND_NAMES.PANEL ||
+        interaction.commandName === COMMAND_NAMES.MUSIC
+      ) {
+        if (!interaction.guild) {
+          await replyEphemeral(
+            interaction,
+            'Music controls can only be used inside a Discord server.'
+          );
+          return;
+        }
+
+        await interaction.reply(buildControlPanelPayload());
+      }
+      return;
+    }
+
     if (interaction.isButton()) {
       switch (interaction.customId) {
         case CUSTOM_IDS.BTN_PLAY: {
@@ -36,17 +83,21 @@ async function handleInteraction(interaction) {
           return;
         }
         case CUSTOM_IDS.BTN_SKIP: {
+          await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+          const member = await resolveMember(interaction);
           const result = await skipTrack({
             guild: interaction.guild,
-            member: interaction.member,
+            member,
           });
           await replyEphemeral(interaction, result.message);
           return;
         }
         case CUSTOM_IDS.BTN_STOP: {
+          await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+          const member = await resolveMember(interaction);
           const result = await stopPlayback({
             guild: interaction.guild,
-            member: interaction.member,
+            member,
           });
           await replyEphemeral(interaction, result.message);
           return;
@@ -66,9 +117,11 @@ async function handleInteraction(interaction) {
         return;
       }
 
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      const member = await resolveMember(interaction);
       const result = await playTrack({
         guild: interaction.guild,
-        member: interaction.member,
+        member,
         query,
       });
       await replyEphemeral(interaction, result.message);

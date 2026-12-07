@@ -1,18 +1,43 @@
 const http = require('node:http');
 const { Client, Events, GatewayIntentBits } = require('discord.js');
 const { loadConfig } = require('./src/config');
-const { buildControlPanelPayload } = require('./src/ui/controls');
+const { buildControlPanelPayload, buildSlashCommands } = require('./src/ui/controls');
 const { handleInteraction } = require('./src/handlers/interactionHandler');
+const { checkAudioDependencies, destroyAllSessions } = require('./src/music/player');
 
 const config = loadConfig();
 
 const client = new Client({
   intents: [
     GatewayIntentBits.Guilds,
-    // Required later when wiring @discordjs/voice to track member voice states
     GatewayIntentBits.GuildVoiceStates,
   ],
 });
+
+/**
+ * Registers slash commands (`/panel` and `/music`) in each connected guild so they
+ * appear immediately in Discord without global cache propagation delays.
+ *
+ * @param {import('discord.js').Client<true>} readyClient
+ */
+async function registerSlashCommands(readyClient) {
+  const commands = buildSlashCommands();
+
+  try {
+    // Clear any stale global commands so guilds never see duplicates.
+    await readyClient.application.commands.set([]);
+  } catch (error) {
+    console.warn('Could not clear global application commands:', error.message);
+  }
+
+  for (const guild of readyClient.guilds.cache.values()) {
+    try {
+      await guild.commands.set(commands);
+    } catch (error) {
+      console.error(`Failed to register slash commands in guild ${guild.id}:`, error);
+    }
+  }
+}
 
 /**
  * Posts the music control message into the configured command channel once ready.
@@ -42,7 +67,25 @@ async function postControlPanel(readyClient) {
 
 client.once(Events.ClientReady, async (readyClient) => {
   console.log(`Logged in as ${readyClient.user.tag}`);
+
+  const audioDeps = checkAudioDependencies();
+  if (!audioDeps.ok) {
+    console.warn(
+      `Missing voice audio dependencies: ${audioDeps.missing.join(', ')}. ` +
+        'Voice playback will report this until installed.'
+    );
+  }
+
+  await registerSlashCommands(readyClient);
   await postControlPanel(readyClient);
+});
+
+client.on(Events.GuildCreate, async (guild) => {
+  try {
+    await guild.commands.set(buildSlashCommands());
+  } catch (error) {
+    console.error(`Failed to register slash commands on join for guild ${guild.id}:`, error);
+  }
 });
 
 client.on(Events.InteractionCreate, handleInteraction);
@@ -69,6 +112,7 @@ if (config.port) {
 
 function shutdown(signal) {
   console.log(`Received ${signal}, shutting down gracefully...`);
+  destroyAllSessions();
   if (healthServer) {
     healthServer.close();
   }

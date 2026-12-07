@@ -2,6 +2,9 @@ FROM node:22-alpine
 
 WORKDIR /app
 
+# Install native ffmpeg and yt-dlp for reliable voice audio streaming on Alpine Linux
+RUN apk add --no-cache ffmpeg yt-dlp python3
+
 # Install production dependencies only
 COPY package*.json ./
 RUN npm ci --omit=dev

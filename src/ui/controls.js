@@ -4,6 +4,7 @@ const {
   ButtonStyle,
   EmbedBuilder,
   ModalBuilder,
+  SlashCommandBuilder,
   TextInputBuilder,
   TextInputStyle,
 } = require('discord.js');
@@ -18,6 +19,28 @@ const CUSTOM_IDS = Object.freeze({
   MODAL_PLAY: 'music_play_modal',
   INPUT_SONG_QUERY: 'music_song_query',
 });
+
+/**
+ * Slash command names supported by the bot.
+ */
+const COMMAND_NAMES = Object.freeze({
+  PANEL: 'panel',
+  MUSIC: 'music',
+});
+
+/**
+ * Slash command definitions registered with Discord on startup.
+ */
+function buildSlashCommands() {
+  return [
+    new SlashCommandBuilder()
+      .setName(COMMAND_NAMES.PANEL)
+      .setDescription('Post the ZMAN HAYDALA music control panel in this channel'),
+    new SlashCommandBuilder()
+      .setName(COMMAND_NAMES.MUSIC)
+      .setDescription('Post the ZMAN HAYDALA music control panel in this channel'),
+  ].map((cmd) => cmd.toJSON());
+}
 
 /**
  * Builds the action row containing the Play, Skip, and Stop control buttons.
@@ -42,19 +65,19 @@ function buildControlRow() {
 }
 
 /**
- * Builds the message payload posted in the configured command channel.
+ * Builds the ZMAN HAYDALA control panel message payload.
  *
  * @returns {{ embeds: EmbedBuilder[], components: ActionRowBuilder<ButtonBuilder>[] }}
  */
 function buildControlPanelPayload() {
   const embed = new EmbedBuilder()
     .setColor(0x5865f2)
-    .setTitle('Music Controls')
+    .setTitle('ZMAN HAYDALA — Music Controls')
     .setDescription(
-      'Use the buttons below to control music playback:\n' +
-        '• **Play** — Submit a song link or search query\n' +
+      'Join a voice channel and use the buttons below (or `/panel` anytime):\n' +
+        '• **Play** — Enter a song link or search query\n' +
         '• **Skip** — Skip the current track\n' +
-        '• **Stop** — Stop playback and clear the queue'
+        '• **Stop** — Stop playback, clear the queue, and disconnect'
     );
 
   return {
@@ -72,7 +95,7 @@ function buildPlayModal() {
   const queryInput = new TextInputBuilder()
     .setCustomId(CUSTOM_IDS.INPUT_SONG_QUERY)
     .setLabel('Song link or search query')
-    .setPlaceholder('Paste a URL or type a song name / artist')
+    .setPlaceholder('Paste a link or type a song name / artist')
     .setStyle(TextInputStyle.Short)
     .setRequired(true)
     .setMaxLength(300);
@@ -84,8 +107,10 @@ function buildPlayModal() {
 }
 
 module.exports = {
+  COMMAND_NAMES,
   CUSTOM_IDS,
-  buildControlRow,
   buildControlPanelPayload,
+  buildControlRow,
   buildPlayModal,
+  buildSlashCommands,
 };
